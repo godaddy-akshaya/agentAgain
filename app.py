@@ -77,40 +77,113 @@ def handle_message(message):
             emit('typing', {'status': False})
 
 @app.route('/api/analyze', methods=['POST'])
-async def analyze_file():
-    if 'file' not in request.files:
-        return jsonify({'error': 'No file provided'}), 400
-    
-    file = request.files['file']
-    if file.filename == '':
-        return jsonify({'error': 'No file selected'}), 400
-    
-    if not file.filename.endswith('.csv'):
-        return jsonify({'error': 'Only CSV files are supported'}), 400
-    
+def analyze_file():
     try:
-        # Save the file
-        filename = secure_filename(file.filename)
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-        file.save(filepath)
+        # Validate request
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file provided'}), 400
         
-        # Create a new agent and analyze the file
-        agent = ConversationalAgent()
-        df = pd.read_csv(filepath)
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({'error': 'No file selected'}), 400
         
+        if not file.filename.endswith('.csv'):
+            return jsonify({'error': 'Only CSV files are supported'}), 400
+
+        # Get prompt from request
+        prompt = request.form.get('prompt', '')
+        if not prompt:
+            return jsonify({'error': 'Analysis prompt is required'}), 400
+        
+        try:
+            # Read CSV directly from the file object
+            df = pd.read_csv(file)
+        except pd.errors.EmptyDataError:
+            return jsonify({'error': 'The CSV file is empty'}), 400
+        except pd.errors.ParserError:
+            return jsonify({'error': 'Invalid CSV format. Please check your file.'}), 400
+        
+        # Validate conversation_summary column
         if 'conversation_summary' not in df.columns:
-            os.remove(filepath)
-            return jsonify({'error': 'CSV file must contain a conversation_summary column'}), 400
+            return jsonify({'error': f'CSV must contain "conversation_summary" column. Found columns: {", ".join(df.columns)}'}), 400
         
-        # Analyze the data using the agent
-        analysis = await agent.analyze_file(filepath)
+        # Check if conversation_summary column has data
+        if df['conversation_summary'].empty or df['conversation_summary'].isna().all():
+            return jsonify({'error': 'The conversation_summary column is empty'}), 400
         
-        # Clean up
-        os.remove(filepath)
+        # Create a new agent and set the analysis prompt
+        agent = ConversationalAgent()
+        agent.analysis_prompt = prompt
         
-        return jsonify({'analysis': analysis})
+        # Process the conversation summaries
+        summaries = df['conversation_summary'].dropna().tolist()
+        total_conversations = len(summaries)
+        
+        # Initialize analysis results
+        analysis_results = {
+            'total_conversations': total_conversations,
+            'prompt_used': prompt,  # Include the prompt used for reference
+            'summaries_analyzed': [],  # Will store individual summary analyses
+            'overall_analysis': {},    # Will store aggregated insights
+            'categories': {},          # Will store categorized issues
+            'recommendations': []      # Will store recommendations
+        }
+        
+        # Process each summary using the agent's prompt
+        for summary in summaries:
+            try:
+                # Use the agent to analyze each summary based on the prompt
+                analysis = agent.chat(f"Please analyze this conversation summary according to the prompt: {summary}")
+                analysis_results['summaries_analyzed'].append({
+                    'summary': summary,
+                    'analysis': analysis
+                })
+                
+                # Extract categories and issues
+                summary_lower = summary.lower()
+                
+                # Categorize based on common patterns
+                if 'error' in summary_lower or 'issue' in summary_lower or 'problem' in summary_lower:
+                    category = 'Technical Issues'
+                elif 'question' in summary_lower or 'how to' in summary_lower or 'help with' in summary_lower:
+                    category = 'Support Queries'
+                elif 'thank' in summary_lower or 'great' in summary_lower or 'resolved' in summary_lower:
+                    category = 'Positive Feedback'
+                else:
+                    category = 'Other'
+                
+                analysis_results['categories'][category] = analysis_results['categories'].get(category, 0) + 1
+                
+            except Exception as e:
+                logger.error(f"Error analyzing summary: {e}")
+                continue
+        
+        # Generate overall analysis
+        analysis_results['overall_analysis'] = {
+            'total_conversations': total_conversations,
+            'categories_distribution': {
+                category: {
+                    'count': count,
+                    'percentage': (count / total_conversations) * 100
+                }
+                for category, count in analysis_results['categories'].items()
+            }
+        }
+        
+        # Generate recommendations based on the analysis
+        if analysis_results['categories'].get('Technical Issues', 0) > total_conversations * 0.3:
+            analysis_results['recommendations'].append("High volume of technical issues detected. Consider reviewing system stability and implementing proactive monitoring.")
+        
+        if analysis_results['categories'].get('Support Queries', 0) > total_conversations * 0.3:
+            analysis_results['recommendations'].append("Significant number of support queries. Consider enhancing documentation and self-help resources.")
+        
+        return jsonify({
+            'status': 'success',
+            'analysis': analysis_results
+        })
         
     except Exception as e:
+        logger.error(f"Error analyzing file: {e}")
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':

@@ -266,12 +266,77 @@ analyzeBtn.addEventListener('click', () => {
         method: 'POST',
         body: formData
     })
-    .then(response => response.json())
+    .then(response => {
+        if (!response.ok) {
+            return response.json().then(data => {
+                throw new Error(data.error || `HTTP error! status: ${response.status}`);
+            });
+        }
+        return response.json();
+    })
     .then(data => {
-        analysisResults.innerHTML = `<pre>${data.analysis}</pre>`;
+        if (data.error) {
+            throw new Error(data.error);
+        }
+        
+        const analysis = data.analysis;
+        const summaryHtml = `
+            <h2>Analysis Results</h2>
+            
+            <div class="analysis-section">
+                <h3>Overview</h3>
+                <p>Total conversations analyzed: ${analysis.total_conversations}</p>
+            </div>
+            
+            <div class="analysis-section">
+                <h3>Category Distribution</h3>
+                <ul>
+                    ${Object.entries(analysis.overall_analysis.categories_distribution).map(([category, data]) => 
+                        `<li>${category}: ${data.count} conversations (${data.percentage.toFixed(1)}%)</li>`
+                    ).join('')}
+                </ul>
+            </div>
+            
+            ${analysis.recommendations.length > 0 ? `
+                <div class="analysis-section">
+                    <h3>Recommendations</h3>
+                    <ul>
+                        ${analysis.recommendations.map(rec => `<li>${rec}</li>`).join('')}
+                    </ul>
+                </div>
+            ` : ''}
+            
+            <div class="analysis-section">
+                <h3>Detailed Analysis</h3>
+                <div class="summaries-list">
+                    ${analysis.summaries_analyzed.map((item, index) => `
+                        <details>
+                            <summary>Conversation ${index + 1}</summary>
+                            <div class="summary-content">
+                                <p><strong>Original Summary:</strong></p>
+                                <p>${item.summary}</p>
+                                <p><strong>Analysis:</strong></p>
+                                <p>${item.analysis}</p>
+                            </div>
+                        </details>
+                    `).join('')}
+                </div>
+            </div>
+            
+            <div class="analysis-section">
+                <h3>Analysis Prompt Used</h3>
+                <pre>${analysis.prompt_used}</pre>
+            </div>
+        `;
+        
+        analysisResults.innerHTML = summaryHtml;
+        uploadBox.querySelector('p').textContent = `Analysis complete: ${fileInput.files[0].name}`;
+        uploadBox.style.borderColor = '#4CAF50'; // Success state
     })
     .catch(error => {
         console.error('Error:', error);
-        analysisResults.innerHTML = '<p class="error">Error analyzing file. Please try again.</p>';
+        analysisResults.innerHTML = `<p class="error">Error: ${error.message || 'Failed to analyze file. Please try again.'}</p>`;
+        uploadBox.querySelector('p').textContent = 'Drag & drop your CSV file here or';
+        uploadBox.style.borderColor = '#f44336'; // Error state
     });
 });
