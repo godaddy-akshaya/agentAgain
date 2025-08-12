@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Engineering Assistant</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <div class="header text-center">
+            <h1>🤖 Prompt Engineering Assistant</h1>
+            <p class="text-muted">I'll help you create effective prompts for analyzing customer service interactions!</p>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="nav-tabs-container">
+            <button class="tab-btn active" id="chat-tab">Chat</button>
+            <button class="tab-btn" id="csv-tab">CSV Analysis</button>
+        </div>
+
+        <!-- Chat Section -->
+        <div id="chat-section" class="content-section active">
+            <div class="progress-container">
+                <div class="progress-step" data-stage="START">Start</div>
+                <div class="progress-step" data-stage="CONTEXT">Context</div>
+                <div class="progress-step" data-stage="OBJECTIVES">Objectives</div>
+                <div class="progress-step" data-stage="QUANTITATIVE">Metrics</div>
+                <div class="progress-step" data-stage="PRIORITIZATION">Priority</div>
+                <div class="progress-step" data-stage="RECOMMENDATIONS">Recommend</div>
+                <div class="progress-step" data-stage="FORMAT">Format</div>
+                <div class="progress-step" data-stage="PROMPT_CREATION">Prompt</div>
+            </div>
+            <div class="chat-container">
+                <div id="chat-messages" class="messages"></div>
+                <div class="input-container">
+                    <input type="text" id="user-input" class="user-input" placeholder="Type your response here..." autofocus>
+                    <button id="send-btn" class="send-btn">Send</button>
+                </div>
+            </div>
+            <div id="generated-prompts" class="generated-prompts"></div>
+        </div>
+
+        <!-- CSV Analysis Section -->
+        <div id="csv-section" class="content-section">
+            <div class="upload-container">
+                <div id="upload-box" class="upload-box">
+                    <img src="{{ url_for('static', filename='img/csv-icon.svg') }}" alt="CSV Icon" class="upload-icon">
+                    <p>Drag & drop your CSV file here or</p>
+                    <label for="file-input" class="upload-btn">Choose File</label>
+                    <input type="file" id="file-input" accept=".csv" hidden>
+                </div>
+                <button id="analyze-btn" class="analyze-btn" disabled>Analyze CSV</button>
+            </div>
+            <div id="analysis-results" class="analysis-results"></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
